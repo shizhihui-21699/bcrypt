@@ -1,6 +1,7 @@
 package at.favre.lib.crypto.bcrypt.cli;
 
 import at.favre.lib.bytes.Bytes;
+import at.favre.lib.crypto.bcrypt.BCrypt;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.DefaultParser;
@@ -16,6 +17,7 @@ public final class CLIParser {
 
     public static final String ARG_HASH = "b";
     public static final String ARG_CHECK = "c";
+    public static final String ARG_MAX_VERIFY_COST = "m";
 
     private CLIParser() {
     }
@@ -98,7 +100,21 @@ public final class CLIParser {
             throw new IllegalArgumentException("Reference bcrypt hash must be exactly 60 characters, e.g. '$2a$10$6XBbrUraPyfq7nxeaYsR4u.3.ZuGNCy3tOT4reneAI/qoWvP6AX/e' was " + refBcrypt);
         }
 
-        return new Arg(password, refBcrypt);
+        int maxVerifyCost = BCrypt.DEFAULT_VERIFYER_MAX_COST;
+        if (commandLine.hasOption(ARG_MAX_VERIFY_COST)) {
+            String maxCostParam = commandLine.getOptionValue(ARG_MAX_VERIFY_COST);
+            try {
+                maxVerifyCost = Integer.parseInt(maxCostParam);
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Parameter of max verify cost expected to be integer type, was " + maxCostParam);
+            }
+            if (maxVerifyCost < BCrypt.MIN_COST || maxVerifyCost > BCrypt.MAX_COST) {
+                throw new IllegalArgumentException("Max verify cost must be between " + BCrypt.MIN_COST + " and " + BCrypt.MAX_COST +
+                        ", was " + maxVerifyCost);
+            }
+        }
+
+        return new Arg(password, refBcrypt, null, 0, maxVerifyCost);
     }
 
     static Options setupOptions() {
@@ -106,6 +122,9 @@ public final class CLIParser {
         Option optHash = Option.builder(ARG_HASH).longOpt("bhash").argName("cost> <[16-hex-byte-salt]").hasArgs().desc("Use this flag if you want to compute the bcrypt hash. Pass the logarithm cost factor (4-31) and optionally the used salt" +
                 " as hex encoded byte array (must be exactly 16 bytes/32 characters hex). Example: '--bhash 12 8e270d6129fd45f30a9b3fe44b4a8d9a'").required().build();
         Option optCheck = Option.builder(ARG_CHECK).longOpt("check").argName("bcrypt-hash").hasArg().desc("Use this flag if you want to verify a hash against a given password. Example: '--check $2a$06$If6bvum7DFjUnE9p2uDeDu0YHzrHM6tf.iqN8.yx.jNN1ILEf7h0i'").build();
+        Option optMaxVerifyCost = Option.builder(ARG_MAX_VERIFY_COST).longOpt("max-cost").argName("cost").hasArg().desc("Only used with the check command: maximum bcrypt cost factor accepted while verifying (" +
+                BCrypt.MIN_COST + "-" + BCrypt.MAX_COST + "). Hashes with a higher cost factor are rejected immediately without running the expensive computation. Defaults to " +
+                BCrypt.DEFAULT_VERIFYER_MAX_COST + ". Example: '--max-cost 12'").build();
 
         Option help = Option.builder("h").longOpt("help").desc("Prints help docs.").build();
         Option version = Option.builder("v").longOpt("version").desc("Prints current version.").build();
@@ -115,6 +134,7 @@ public final class CLIParser {
         mainArgs.setRequired(true);
 
         options.addOptionGroup(mainArgs);
+        options.addOption(optMaxVerifyCost);
         return options;
     }
 

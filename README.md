@@ -103,6 +103,26 @@ BCrypt.Result resultStrict = BCrypt.verifyer(BCrypt.Version.VERSION_2A).verifySt
 // resultStrict.verified == false
 ```
 
+### Verify Cost Bounds
+
+A bcrypt hash carries its own cost factor, so verifying a malicious or legacy hash with a very high cost
+factor (e.g. cost 31, which can take many hours to calculate) can tie up a worker thread for that long.
+A `Verifyer` therefore only accepts hashes whose cost factor is within configurable bounds. The default
+upper bound is `BCrypt.DEFAULT_VERIFYER_MAX_COST` (16), which is deliberately below the maximum cost of
+31 that may be used when generating a hash. An out-of-bounds hash fails immediately - the expensive bcrypt
+computation is never started - with `result.validFormat == true`, `result.verified == false` and a concrete
+reason in `result.formatErrorMessage`. No exception is thrown. This applies identically to `verifyStrict()`
+and every `byte[]`, `char[]` and `CharSequence` overload, including the raw `HashData` overloads.
+
+```java
+// default bounds: BCrypt.MIN_COST (4) .. BCrypt.DEFAULT_VERIFYER_MAX_COST (16)
+BCrypt.Result result = BCrypt.verifyer().verify(password, hash);
+
+// custom bounds; illegal bounds throw IllegalArgumentException at construction time
+BCrypt.Verifyer verifyer = BCrypt.verifyer(6, 14);
+BCrypt.Verifyer verifyer2 = BCrypt.verifyer(BCrypt.Version.VERSION_2A, 6, 14);
+```
+
 ### Handling for Overlong passwords
 
 Due to the limitation in the Blowfish cipher, the maximum password length is 72 bytes (note that UTF-8 encoded, a 
@@ -178,6 +198,12 @@ This command will verify given bcrypt hash (returns `!= 0` if could not be verif
 
     java -jar bcrypt-cli.jar 'mySecretPw' -c '$2a$08$hgaLWQl7PdKIkx9iQyoLkeuIqizWtPErpyC7aDBasi2Pav97wwW9G'
 
+By default the check command rejects hashes whose cost factor is higher than `BCrypt.DEFAULT_VERIFYER_MAX_COST`
+(16) immediately, without running the expensive bcrypt computation. The limit can be overridden with
+`-m`/`--max-cost`:
+
+    java -jar bcrypt-cli.jar 'mySecretPw' -c '$2a$08$hgaLWQl7PdKIkx9iQyoLkeuIqizWtPErpyC7aDBasi2Pav97wwW9G' --max-cost 12
+
 The full API can be read in the doc by passing `-h`
 
     -b,--bhash <cost> <[16-hex-byte-salt]>   Use this flag if you want to compute the bcrypt hash. Pass the
@@ -187,6 +213,10 @@ The full API can be read in the doc by passing `-h`
     -c,--check <bcrypt-hash>                 Use this flag if you want to verify a hash against a given
                                              password. Example: '--check
                                              $2a$06$If6bvum7DFjUnE9p2uDeDu0YHzrHM6tf.iqN8.yx.jNN1ILEf7h0i'
+    -m,--max-cost <cost>                     Only used with the check command: maximum bcrypt cost factor
+                                             accepted while verifying (4-31). Hashes with a higher cost
+                                             factor are rejected immediately without running the expensive
+                                             computation. Defaults to 16. Example: '--max-cost 12'
     -h,--help                                Prints help docs.
     -v,--version                             Prints current version.
 

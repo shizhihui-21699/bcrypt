@@ -36,6 +36,20 @@ public final class BCrypt {
      */
     public static final int MAX_COST = 31;
 
+    /**
+     * Minimum cost factor a {@link Verifyer} will accept by default. Hashes with a cost factor below
+     * this will be rejected without actually running the expensive bcrypt computation.
+     */
+    public static final int DEFAULT_VERIFYER_MIN_COST = MIN_COST;
+
+    /**
+     * Maximum cost factor a {@link Verifyer} will accept by default. This is deliberately lower than
+     * {@link #MAX_COST} (the maximum cost that may be used to generate a hash): hashes with higher
+     * cost factors - e.g. cost 31 hashes imported from a legacy system which may take many hours to
+     * calculate - are rejected without actually running the expensive bcrypt computation.
+     */
+    public static final int DEFAULT_VERIFYER_MAX_COST = 16;
+
      /**
      * The raw hash out length in byte
      */
@@ -132,6 +146,23 @@ public final class BCrypt {
     }
 
     /**
+     * Creates a new instance of bcrypt verifier to verify a password against a given hash, only
+     * accepting hashes whose cost factor is within the given bounds. Hashes with a cost factor
+     * outside the bounds are rejected with a failed {@link Result} (see
+     * {@link Result#formatErrorMessage}) without running the expensive bcrypt computation.
+     *
+     * @param minVerifyCost minimum accepted cost factor (inclusive), must be between
+     *                      {@link #MIN_COST} and {@link #MAX_COST}
+     * @param maxVerifyCost maximum accepted cost factor (inclusive), must be between
+     *                      {@link #MIN_COST} and {@link #MAX_COST} and not smaller than
+     *                      {@code minVerifyCost}
+     * @return new verifier instance
+     */
+    public static Verifyer verifyer(int minVerifyCost, int maxVerifyCost) {
+        return new Verifyer(null, null, minVerifyCost, maxVerifyCost);
+    }
+
+    /**
      * Creates a new instance of bcrypt verifier to verify a password against a given hash.
      *
      * @param version to use, also matters in  {@link Verifyer#verifyStrict(byte[], byte[])}
@@ -139,6 +170,24 @@ public final class BCrypt {
      */
     public static Verifyer verifyer(Version version) {
         return new Verifyer(version, LongPasswordStrategies.strict(version));
+    }
+
+    /**
+     * Creates a new instance of bcrypt verifier to verify a password against a given hash, only
+     * accepting hashes whose cost factor is within the given bounds. Hashes with a cost factor
+     * outside the bounds are rejected with a failed {@link Result} (see
+     * {@link Result#formatErrorMessage}) without running the expensive bcrypt computation.
+     *
+     * @param version       to use, also matters in {@link Verifyer#verifyStrict(byte[], byte[])}
+     * @param minVerifyCost minimum accepted cost factor (inclusive), must be between
+     *                      {@link #MIN_COST} and {@link #MAX_COST}
+     * @param maxVerifyCost maximum accepted cost factor (inclusive), must be between
+     *                      {@link #MIN_COST} and {@link #MAX_COST} and not smaller than
+     *                      {@code minVerifyCost}
+     * @return new verifier instance
+     */
+    public static Verifyer verifyer(Version version, int minVerifyCost, int maxVerifyCost) {
+        return new Verifyer(version, LongPasswordStrategies.strict(version), minVerifyCost, maxVerifyCost);
     }
 
     /**
@@ -152,6 +201,28 @@ public final class BCrypt {
      */
     public static Verifyer verifyer(Version version, LongPasswordStrategy longPasswordStrategy) {
         return new Verifyer(version, longPasswordStrategy);
+    }
+
+    /**
+     * Creates a new instance of bcrypt verifier to verify a password against a given hash, only
+     * accepting hashes whose cost factor is within the given bounds. Hashes with a cost factor
+     * outside the bounds are rejected with a failed {@link Result} (see
+     * {@link Result#formatErrorMessage}) without running the expensive bcrypt computation.
+     * This "verify" also respects the passed {@link LongPasswordStrategy} for creating the reference hash - use this
+     * if you use one while hashing.
+     *
+     * @param version              to use, also matters in  {@link Verifyer#verifyStrict(byte[], byte[])}
+     * @param longPasswordStrategy used to create the reference hash.
+     * @param minVerifyCost        minimum accepted cost factor (inclusive), must be between
+     *                             {@link #MIN_COST} and {@link #MAX_COST}
+     * @param maxVerifyCost        maximum accepted cost factor (inclusive), must be between
+     *                             {@link #MIN_COST} and {@link #MAX_COST} and not smaller than
+     *                             {@code minVerifyCost}
+     * @return new verifier instance
+     */
+    public static Verifyer verifyer(Version version, LongPasswordStrategy longPasswordStrategy,
+                                    int minVerifyCost, int maxVerifyCost) {
+        return new Verifyer(version, longPasswordStrategy, minVerifyCost, maxVerifyCost);
     }
 
     /**
@@ -399,10 +470,32 @@ public final class BCrypt {
         private final Charset defaultCharset = DEFAULT_CHARSET;
         private final LongPasswordStrategy longPasswordStrategy;
         private final Version version;
+        private final int minVerifyCost;
+        private final int maxVerifyCost;
 
         private Verifyer(Version version, LongPasswordStrategy longPasswordStrategy) {
+            this(version, longPasswordStrategy, DEFAULT_VERIFYER_MIN_COST, DEFAULT_VERIFYER_MAX_COST);
+        }
+
+        private Verifyer(Version version, LongPasswordStrategy longPasswordStrategy,
+                         int minVerifyCost, int maxVerifyCost) {
+            if (minVerifyCost < MIN_COST || minVerifyCost > MAX_COST) {
+                throw new IllegalArgumentException("min verify cost must be between " + MIN_COST + " and " + MAX_COST +
+                        ", was " + minVerifyCost);
+            }
+            if (maxVerifyCost < MIN_COST || maxVerifyCost > MAX_COST) {
+                throw new IllegalArgumentException("max verify cost must be between " + MIN_COST + " and " + MAX_COST +
+                        ", was " + maxVerifyCost);
+            }
+            if (maxVerifyCost < minVerifyCost) {
+                throw new IllegalArgumentException("max verify cost (" + maxVerifyCost +
+                        ") must not be smaller than min verify cost (" + minVerifyCost + ")");
+            }
+
             this.version = version;
             this.longPasswordStrategy = longPasswordStrategy;
+            this.minVerifyCost = minVerifyCost;
+            this.maxVerifyCost = maxVerifyCost;
         }
 
         /**
@@ -562,10 +655,31 @@ public final class BCrypt {
                     }
                 }
 
+                Result costCheckResult = checkCostWithinBounds(hashData);
+                if (costCheckResult != null) {
+                    return costCheckResult;
+                }
+
                 return verifyBCrypt(usedVersion, determinePasswordStrategy(usedVersion), password, hashData.cost, hashData.rawSalt, hashData.rawHash);
             } catch (IllegalBCryptFormatException e) {
                 return new Result(e);
             }
+        }
+
+        /**
+         * Check if the cost factor of the parsed hash is within the configured bounds. The check is
+         * performed before any bcrypt computation so that hashes with an excessively high cost factor
+         * fail immediately instead of tying up the calling thread for hours.
+         *
+         * @return a failed result if the cost factor is out of bounds, null otherwise
+         */
+        private Result checkCostWithinBounds(HashData hashData) {
+            if (hashData.cost < minVerifyCost || hashData.cost > maxVerifyCost) {
+                return new Result(hashData, true, false,
+                        "bcrypt cost factor " + hashData.cost + " is outside the configured verify cost bounds of [" +
+                                minVerifyCost + ", " + maxVerifyCost + "]; refusing to verify without computing the hash");
+            }
+            return null;
         }
 
         private LongPasswordStrategy determinePasswordStrategy(Version usedVersion) {
@@ -614,6 +728,12 @@ public final class BCrypt {
          */
         public Result verify(byte[] password, int cost, byte[] salt, byte[] rawBcryptHash23Bytes) {
             Version usedVersion = this.version == null ? Version.VERSION_2A : this.version;
+            HashData hashData = new HashData(cost, usedVersion,
+                    Objects.requireNonNull(salt), Objects.requireNonNull(rawBcryptHash23Bytes));
+            Result costCheckResult = checkCostWithinBounds(hashData);
+            if (costCheckResult != null) {
+                return costCheckResult;
+            }
             return verifyBCrypt(usedVersion, determinePasswordStrategy(usedVersion), password, cost, salt, rawBcryptHash23Bytes);
         }
 
@@ -648,7 +768,9 @@ public final class BCrypt {
         public final boolean verified;
 
         /**
-         * Optional error message if {@link #validFormat} is false
+         * Optional error message if {@link #validFormat} is false, or if verification was refused
+         * because the hash's cost factor is outside the verifier's configured cost bounds (in that
+         * case {@link #validFormat} remains true and no bcrypt computation was performed)
          */
         public final String formatErrorMessage;
 

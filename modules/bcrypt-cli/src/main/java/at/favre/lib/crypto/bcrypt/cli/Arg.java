@@ -1,5 +1,7 @@
 package at.favre.lib.crypto.bcrypt.cli;
 
+import at.favre.lib.crypto.bcrypt.BCrypt;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -12,24 +14,26 @@ public class Arg {
     public String checkBcryptHash;
     public byte[] salt;
     public int costFactor;
+    public int maxVerifyCost;
 
     Arg() {
     }
 
     Arg(char[] password, String checkBcryptHash) {
-        this(password, checkBcryptHash, null, 0);
+        this(password, checkBcryptHash, null, 0, BCrypt.DEFAULT_VERIFYER_MAX_COST);
     }
 
 
     Arg(char[] password, byte[] salt, int costFactor) {
-        this(password, null, salt, costFactor);
+        this(password, null, salt, costFactor, BCrypt.DEFAULT_VERIFYER_MAX_COST);
     }
 
-    Arg(char[] password, String checkBcryptHash, byte[] salt, int costFactor) {
+    Arg(char[] password, String checkBcryptHash, byte[] salt, int costFactor, int maxVerifyCost) {
         this.password = password;
         this.checkBcryptHash = checkBcryptHash;
         this.salt = salt;
         this.costFactor = costFactor;
+        this.maxVerifyCost = maxVerifyCost;
     }
 
     @Override
@@ -38,6 +42,7 @@ public class Arg {
         if (o == null || getClass() != o.getClass()) return false;
         Arg arg = (Arg) o;
         return costFactor == arg.costFactor &&
+                maxVerifyCost == arg.maxVerifyCost &&
                 Arrays.equals(password, arg.password) &&
                 Objects.equals(checkBcryptHash, arg.checkBcryptHash) &&
                 Arrays.equals(salt, arg.salt);
@@ -46,7 +51,7 @@ public class Arg {
     @Override
     public int hashCode() {
 
-        int result = Objects.hash(checkBcryptHash, costFactor);
+        int result = Objects.hash(checkBcryptHash, costFactor, maxVerifyCost);
         result = 31 * result + Arrays.hashCode(password);
         result = 31 * result + Arrays.hashCode(salt);
         return result;
@@ -59,6 +64,7 @@ public class Arg {
                 ", checkBcryptHash='" + checkBcryptHash + '\'' +
                 ", salt=" + Arrays.toString(salt) +
                 ", costFactor=" + costFactor +
+                ", maxVerifyCost=" + maxVerifyCost +
                 '}';
     }
 

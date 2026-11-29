@@ -1,6 +1,7 @@
 package at.favre.lib.crypto.bcrypt.cli;
 
 import at.favre.lib.bytes.Bytes;
+import at.favre.lib.crypto.bcrypt.BCrypt;
 import org.apache.tools.ant.types.Commandline;
 import org.junit.Test;
 
@@ -87,6 +88,41 @@ public class CLIParserTest {
     public void testCheckShouldWork() {
         Arg parsedArg = CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "'"));
         Arg expectedArg = new Arg(defaultPw.toCharArray(), defaultCheckBcrypt);
+        assertEquals(expectedArg, parsedArg);
+    }
+
+    @Test
+    public void testCheckWithDefaultMaxVerifyCost() {
+        Arg parsedArg = CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "'"));
+        assertNotNull(parsedArg);
+        assertEquals(BCrypt.DEFAULT_VERIFYER_MAX_COST, parsedArg.maxVerifyCost);
+    }
+
+    @Test
+    public void testCheckWithExplicitMaxVerifyCost() {
+        Arg parsedArg = CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "' -" + CLIParser.ARG_MAX_VERIFY_COST + " 10"));
+        assertNotNull(parsedArg);
+        assertEquals(10, parsedArg.maxVerifyCost);
+    }
+
+    @Test
+    public void testCheckWithExplicitMaxVerifyCostLongOpt() {
+        Arg parsedArg = CLIParser.parse(asArgArray("'" + defaultPw + "' --check '" + defaultCheckBcrypt + "' --max-cost 12"));
+        assertNotNull(parsedArg);
+        assertEquals(12, parsedArg.maxVerifyCost);
+    }
+
+    @Test
+    public void testCheckWithInvalidMaxVerifyCostReturnsNull() {
+        assertNull(CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "' -" + CLIParser.ARG_MAX_VERIFY_COST + " 32")));
+        assertNull(CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "' -" + CLIParser.ARG_MAX_VERIFY_COST + " 3")));
+        assertNull(CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_CHECK + "'" + defaultCheckBcrypt + "' -" + CLIParser.ARG_MAX_VERIFY_COST + " abc")));
+    }
+
+    @Test
+    public void testHashModeIgnoresMaxVerifyCost() {
+        Arg parsedArg = CLIParser.parse(asArgArray("'" + defaultPw + "' -" + CLIParser.ARG_HASH + " 12 -" + CLIParser.ARG_MAX_VERIFY_COST + " 8"));
+        Arg expectedArg = new Arg(defaultPw.toCharArray(), null, 12);
         assertEquals(expectedArg, parsedArg);
     }
 

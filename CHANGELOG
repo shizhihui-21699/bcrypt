@@ -1,5 +1,10 @@
 # Releases
 
+## Unreleased
+
+* add configurable min/max cost bounds to `Verifyer`; hashes with a cost factor outside the bounds are rejected immediately without running the (potentially multi-hour) bcrypt computation, returning a failed `Result` with an explicit reason instead of throwing. Default upper bound is `BCrypt.DEFAULT_VERIFYER_MAX_COST` (16), below the generation maximum of 31
+* add `--max-cost`/`-m` parameter to the CLI `check` command
+
 ## v0.10.2
 
 * Fix deployment setup

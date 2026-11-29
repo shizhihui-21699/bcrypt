@@ -45,10 +45,16 @@ public final class BcryptTool {
         }
 
         if (arguments.checkBcryptHash != null) { // verify mode
-            BCrypt.Result result = BCrypt.verifyer().verify(arguments.password, arguments.checkBcryptHash);
+            BCrypt.Verifyer verifyer = BCrypt.verifyer(BCrypt.MIN_COST, arguments.maxVerifyCost);
+            BCrypt.Result result = verifyer.verify(arguments.password, arguments.checkBcryptHash);
             if (!result.validFormat) {
                 System.err.println("Invalid bcrypt format.");
                 return 3;
+            }
+
+            if (!result.verified && result.formatErrorMessage != null) {
+                errorStream.println(result.formatErrorMessage);
+                return 1;
             }
 
             if (result.verified) {
